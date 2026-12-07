@@ -146,6 +146,11 @@ export function ConversationList({
   });
 
   useEffect(() => {
+    // Wait for the active account: without it the query below would rely
+    // on RLS alone, which made Postgres scan every tenant's conversations
+    // and evaluate the membership check per row (2.8 s mean, often past
+    // the 8 s statement timeout, so the list never loaded).
+    if (!accountId) return;
     const supabase = createClient();
     let cancelled = false;
 
@@ -153,6 +158,7 @@ export function ConversationList({
       const { data, error } = await supabase
         .from("conversations")
         .select(CONVERSATION_SELECT)
+        .eq("account_id", accountId)
         .order("last_message_at", { ascending: false });
 
       if (cancelled) return;
@@ -179,7 +185,7 @@ export function ConversationList({
     // `resyncToken` is included so the parent can force a refetch when
     // the realtime channel reconnects or the tab regains focus — catches
     // up on any events sent while the WS was disconnected or throttled.
-  }, [resyncToken]);
+  }, [resyncToken, accountId]);
 
   // Tag definitions for the filter picker — loaded once so labels/colours
   // stay stable regardless of which conversations happen to be loaded.

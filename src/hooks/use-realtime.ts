@@ -15,6 +15,12 @@ interface UseRealtimeOptions {
   channelName: string;
   onMessageEvent?: (event: RealtimeEvent<Message>) => void;
   onConversationEvent?: (event: RealtimeEvent<Conversation>) => void;
+  /**
+   * Scope conversation events to one account. Without it Realtime checks
+   * RLS for every tenant's conversation change against every subscriber,
+   * which was the single largest load on the database.
+   */
+  accountId?: string | null;
   enabled?: boolean;
 }
 
@@ -22,6 +28,7 @@ export function useRealtime({
   channelName,
   onMessageEvent,
   onConversationEvent,
+  accountId,
   enabled = true,
 }: UseRealtimeOptions) {
   const channelRef = useRef<RealtimeChannel | null>(null);
@@ -59,7 +66,12 @@ export function useRealtime({
       )
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "conversations" },
+        {
+          event: "*",
+          schema: "public",
+          table: "conversations",
+          ...(accountId ? { filter: `account_id=eq.${accountId}` } : {}),
+        },
         (payload) => {
           onConversationRef.current?.({
             eventType: payload.eventType as RealtimeEvent<Conversation>["eventType"],
@@ -79,7 +91,7 @@ export function useRealtime({
       channelRef.current = null;
       setIsConnected(false);
     };
-  }, [channelName, enabled]);
+  }, [channelName, enabled, accountId]);
 
   const unsubscribe = useCallback(() => {
     if (channelRef.current) {
